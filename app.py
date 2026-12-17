@@ -62,6 +62,8 @@ def init_db():
     conn = get_db_connection()
     conn.execute('CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT, timestamp TEXT, user_id TEXT)')
     conn.execute('CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, content TEXT, timestamp TEXT, user_id TEXT)')
+    conn.execute('CREATE TABLE IF NOT EXISTS follows (follower_id TEXT, followee_id TEXT, PRIMARY KEY (follower_id, followee_id))')
+    conn.commit()
     conn.close()
 
 init_db()
@@ -154,9 +156,56 @@ def timeline(user_id):
 
         posts[i] = dict(posts[i])
         posts[i]['comments'] = comments
-    
+
+    follower_count = conn.execute(
+        'SELECT COUNT(*) FROM follows WHERE followee_id = ?',
+        (user_id,)
+    ).fetchone()[0]
+    current_user_id = request.cookies.get('user_id')
+    is_following = False
+    if current_user_id:
+        is_following = conn.execute(
+            'SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?',
+            (current_user_id, user_id)
+        ).fetchone() is not None
     conn.close()
-    return render_template('timeline.html', posts=posts, user_id=user_id, now=datetime.now())
+    return render_template(
+        'timeline.html',
+        posts=posts,
+        user_id=user_id,
+        follower_count=follower_count,
+        is_following=is_following,
+        now=datetime.now()
+    )
+
+@app.route('/follow/<user_id>', methods=['POST'])
+def follow(user_id):
+    follower_id = request.cookies.get('user_id')
+    if not follower_id:
+        follower_id = secrets.token_hex(8)
+
+    conn = get_db_connection()
+    if follower_id != user_id:
+        existing = conn.execute(
+            'SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?',
+            (follower_id, user_id)
+        ).fetchone()
+        if existing:
+            conn.execute(
+                'DELETE FROM follows WHERE follower_id = ? AND followee_id = ?',
+                (follower_id, user_id)
+            )
+        else:
+            conn.execute(
+                'INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)',
+                (follower_id, user_id)
+            )
+        conn.commit()
+    conn.close()
+
+    response = redirect(url_for('timeline', user_id=user_id))
+    response.set_cookie('user_id', follower_id)
+    return response
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0')
