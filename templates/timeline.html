@@ -1,6 +1,16 @@
 {% extends "layout.html" %}
 {% block content %}
     <h1>{{ user_id }}의 타임라인</h1>
+    <div class="profile-actions">
+        <span class="follower-count">{{ follower_count }} followers now</span>
+        {% if request.cookies.get('user_id') != user_id %}
+            <form action="{{ url_for('follow', user_id=user_id) }}" method="post">
+                <button type="submit" class="follow-button">
+                    {{ '팔로우 취소' if is_following else '팔로우' }}
+                </button>
+            </form>
+        {% endif %}
+    </div>
     <a href="{{ url_for('index') }}">홈으로 돌아가기</a>
     {% for post in posts %}
         <div class="post">
